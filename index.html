@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" data-k>
+<meta name="viewport" content="width=device-width, initial-scale=1" data-k>
+<title data-k>Третья защита</title>
+<meta name="claude:search" content="Рабочий инструмент ассистента для приёма устной защиты домашних задач по матанализу: список студентов по группам, случайный билет из четырёх задач, оценки 0, 0,5 или 1 за каждую и итог из четырёх баллов. У каждой задачи свёрнуты условие, решение, дополнительные вопросы с ответами и критерии оценки. Похоже на экзаменационную ведомость с вытягиванием билета; есть копирование баллов и выгрузка CSV." data-k>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin data-k>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap" rel="stylesheet" data-k>
+<script data-k>
+window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']],macros:{tg:'\\operatorname{tg}',ctg:'\\operatorname{ctg}',arctg:'\\operatorname{arctg}',sh:'\\operatorname{sh}',N:'\\mathbb N',R:'\\mathbb R',Q:'\\mathbb Q',Z:'\\mathbb Z'}},svg:{fontCache:'global'}};
+</script>
+<style data-k>
+/* VOICE: спокойный рабочий инструмент экзаменатора, без украшений
+   IDEA: экзаменационная ведомость + вытянутый билет с решениями под каждой задачей
+   PICTURE: билет из четырёх задач с крупными номерами, оценками и итогом
+   COLOUR and TYPE: белая бумага, чернила, ультрамарин ручки; Spectral для номеров, Inter для текста
+   LAYOUT: слева ведомость-список, справа билет; на телефоне по очереди */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#eceaf4);--mut:light-dark(#66656e,#9d9cab);--line:light-dark(#e3e2ea,#262838);--card:light-dark(#f7f7fa,#151727);--sol:light-dark(#fff,#10121f);--ac:light-dark(#1d2bd8,#8f99ff);--acbg:light-dark(#eceeff,#1b1f48);--bad:light-dark(#b3261e,#ff8a80);--badbg:light-dark(#fdeceb,#3a1716);--mid:light-dark(#9a5800,#ffc46b);--midbg:light-dark(#fff3e0,#3a2a10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 16px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.pri{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
+input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;min-height:44px;width:100%}
+.mut{color:var(--mut)}.sm{font-size:14px}
+mjx-container[display=true]{overflow-x:auto;overflow-y:hidden;max-width:100%;padding:2px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style data-k>
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:20px max(4vw,16px) 14px;border-bottom:1px solid var(--line)}
+.top h1{font-size:clamp(28px,4vw,40px)}
+.top p{margin:6px 0 0}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl select{width:auto}
+nav{display:flex;gap:4px;padding:0 max(4vw,16px);border-bottom:1px solid var(--line);overflow-x:auto}
+nav a{flex:none;padding:12px 14px;color:var(--mut);text-decoration:none;font-weight:500;border-bottom:2px solid transparent}
+nav a.on{color:var(--ink);border-color:var(--ac)}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--card);color:var(--mut);white-space:nowrap}
+.pill.warn{background:var(--midbg);color:var(--mid)}
+</style>
+<header class="top" data-k>
+  <div><h1>Третья защита</h1><p class="mut">Матанализ · задачи «на защиту» из ДЗ 9–13 · 4 задачи по 0 / 0,5 / 1 · дедлайн 12 декабря</p></div>
+  <div class="ctl"><select id="grp" aria-label="Группа"></select><span id="savest" class="pill">Сохранено</span><button id="savebtn">Сохранить</button></div>
+</header>
+<nav data-k><a href="#take" data-v="take">Приём</a><a href="#tasks" data-v="tasks">Все задачи</a><a href="#results" data-v="results">Ведомость</a></nav>
+
+<style data-k>
+.take{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);min-height:calc(100vh - 140px)}
+.list{border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:36px;padding:0 12px;font-size:14px;border-radius:99px}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rows{display:flex;flex-direction:column;overflow-y:auto;max-height:calc(100vh - 300px)}
+.row{flex:none;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;border:0;border-radius:8px;padding:8px;min-height:44px;background:none}
+.row:hover{background:var(--card)}.row.sel{background:var(--acbg)}
+.row .i{color:var(--mut);font-size:13px;text-align:right}
+.row .s{font-size:13px;font-weight:600;white-space:nowrap}
+.st-done{color:var(--ac)}.st-prog{color:var(--mid)}.st-abs{color:var(--bad)}.st-none{color:var(--mut);font-weight:400!important}
+.add{display:flex;gap:6px}
+.ticket{padding:clamp(16px,3vw,36px);max-width:980px}
+.back{display:none;margin-bottom:12px}
+.who{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:start;margin-bottom:16px}
+.who h2{font-size:clamp(26px,3.4vw,38px)}
+.tot{text-align:right}.tot .num{font-size:clamp(44px,6vw,64px);color:var(--ac)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.draw{border:2px dashed var(--line);border-radius:16px;padding:clamp(24px,5vw,56px);text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center}
+.draw .pri{min-height:56px;font-size:18px;padding:0 28px}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.chk input{width:20px;height:20px;min-height:0;accent-color:var(--ac)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.danger{color:var(--bad)}
+.empty{color:var(--mut);padding:40px 0;max-width:46ch}
+@media(max-width:860px){.take{grid-template-columns:minmax(0,1fr)}.list{border-right:0}.rows{max-height:none}.take.has .list{display:none}.take:not(.has) .ticket{display:none}.back{display:inline-flex;align-items:center}}
+</style>
+<style data-k>
+.task{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card);margin-bottom:12px}
+.th{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.th .num{font-size:34px;color:var(--ac)}
+.tg{display:flex;align-items:baseline;gap:10px}.topic{font-size:13px;color:var(--mut)}
+.seg{display:grid;grid-template-columns:repeat(3,56px);gap:6px}
+.seg button{font-weight:600;padding:0}
+.seg button.on[data-s="0"]{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
+.seg button.on[data-s="0.5"]{background:var(--midbg);border-color:var(--mid);color:var(--mid)}
+.seg button.on[data-s="1"]{background:var(--acbg);border-color:var(--ac);color:var(--ac)}
+.stmt{font-size:17px;margin:12px 0;max-width:72ch}
+details{margin:6px 0}
+details>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px;padding:0 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;flex:none}
+details[open]>summary::before{transform:rotate(45deg)}
+details[open]>summary{border-radius:8px 8px 0 0}
+details>.in{padding:12px 14px 4px;background:var(--sol);border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px}
+.in p{margin:0 0 10px}.in ul{margin:0 0 10px;padding-left:22px}
+.qs ol{list-style:none;padding:0;margin:0 0 8px}
+.qs li details>summary{font-weight:500;padding:8px 12px;line-height:1.45}
+.crit dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0 0 10px}
+.crit dt{font-family:Spectral,serif;font-weight:600;color:var(--ac);white-space:nowrap}.crit dd{margin:0}
+.warn{border-left:3px solid var(--bad);padding-left:10px}
+.task textarea{margin-top:8px;min-height:44px;resize:vertical;font-size:15px}
+.note{margin-top:4px}
+@media(max-width:520px){.task{padding:12px}.seg{grid-template-columns:repeat(3,minmax(0,1fr));width:100%}}
+</style>
+<main id="v-take" class="take" data-k>
+  <aside class="list">
+    <input id="q" type="search" placeholder="Поиск по фамилии" aria-label="Поиск">
+    <div class="chips" id="flt"></div>
+    <div class="rows" id="rows"></div>
+    <form class="add" id="addf"><input id="addn" placeholder="Добавить студента" aria-label="ФИО нового студента"><button>+</button></form>
+  </aside>
+  <section class="ticket" id="ticket"></section>
+</main>
+
+<style data-k>
+.wrap{max-width:900px;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap h2{font-size:30px;margin-bottom:8px}
+.sum{display:flex;flex-wrap:wrap;gap:12px 32px;margin:16px 0 20px}
+.sum div b{display:block;font-family:Spectral,serif;font-size:32px;line-height:1.1}
+table{border-collapse:collapse;width:100%}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:500}
+td.r,th.r{text-align:right;white-space:nowrap}
+.tk{font-size:14px;white-space:nowrap}
+</style>
+<main id="v-tasks" class="wrap" data-k hidden>
+  <h2>Задачи на защиту</h2>
+  <p class="mut">Десять задач с пометкой «на защиту»: по две из листков 9–13. Под каждой свёрнуты решение, дополнительные вопросы с ответами и критерии на 0 / 0,5 / 1. Решения проверены, но перед приёмом просмотрите их сами.</p>
+  <div class="chips" id="shc" style="margin:16px 0"></div>
+  <div id="alll"></div>
+</main>
+
+<main id="v-res" class="wrap" data-k hidden style="max-width:1100px">
+  <h2 id="rt">Ведомость</h2>
+  <div class="sum" id="rsum"></div>
+  <div class="acts" style="margin:0 0 16px"><button id="cpcol">Скопировать баллы столбцом</button><button id="cptsv">Скопировать таблицу</button><button id="dlcsv" hidden>Скачать CSV</button></div>
+  <p class="mut sm">Баллы копируются в порядке списка группы, с запятой как разделителем — вставляются прямо в Google Таблицу. Не сдававшие — пустая строка.</p>
+  <div class="scroll"><table class="stack" id="rtab"></table></div>
+</main>
+
+<style data-k>
+.dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:9}
+.dlg>div{background:var(--bg);border-radius:16px;padding:22px;max-width:420px;width:100%;box-shadow:0 20px 60px rgb(0 0 0/.3)}
+.dlg p{margin:0 0 18px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:10;max-width:90vw}
+pre,.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<div id="dlg" class="dlg" hidden data-k><div><p id="dlgm"></p><div class="acts" style="margin:0;justify-content:flex-end"><button id="dlgn">Отмена</button><button id="dlgy" class="pri">Да</button></div></div></div>
+<div id="toast" class="toast" hidden data-k></div>
+
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" data-k></script>
+<script id="state" type="application/json" data-k>{}</script>
+<script id="rosters" type="application/json" data-k>{"БПМИ266": ["Абдуллин Амир Василович", "Аксютенко Ярослав Вячеславович", "Будкин Вячеслав Владимирович", "Венгеров Виталий Романович", "Воловиков Дмитрий Сергеевич", "Горелова Юлия Васильевна", "Дьяконов Сергей Андреевич", "Зайнуллин Милан Ильнурович", "Кривцов Кирилл Денисович", "Кушнерёв Данила Владиславович", "Макарова Арина Сергеевна", "Мельников Александр Анатольевич", "Мильгунов Евгений", "Мириджанян Артём Давидович", "Мокрушин Роман Алексеевич", "Морозова Анна Александровна", "Никулин Илья Антонович", "Овечкина Светлана Павловна", "Оспищева Мария Павловна", "Павленко Дмитрий Алексеевич", "Первухин Максим Евгеньевич", "Пузынин Кирилл Андреевич", "Рождественский Алексей Сергеевич", "Романова Анна Юрьевна", "Семьянов Андрей Павлович", "Смирнов Александр Анатольевич", "Стрельцова Арина Александровна", "Суслов Данил Сергеевич", "Тихоньких Артём Юрьевич", "Троицкий Георгий Андреевич", "Угро Алексей Андреевич", "Флексер Александр Борисович", "Чугунов Андрей", "Шевкунов Семён Александрович", "Шейкис Марк Витальевич"], "БПМИ267": ["Архипов Антон Александрович", "Будылина Валерия Александровна", "Гаврилюк Артем", "Гольдфельд Даниил Львович", "Грищенко Петр Станиславович", "Дмитриев Илья Анатольевич", "Евланов Михаил Николаевич", "Емельянов Иван Сергеевич", "Зыков Иван Дмитриевич", "Колобов Андрей Евгеньевич", "Корчагина Арина Александровна", "Костюкович Анастасия Артёмовна", "Купцов Михаил Валерьевич", "Курский Дмитрий Андреевич", "Лахнова Ксения Дмитриевна", "Ляшенко Виктория Андреевна", "Мазуркевич Андрей Павлович", "Медведев Андрей Олегович", "Мешков Артём Андреевич", "Мешков Константин Степанович", "Миних Альберт Александрович", "Насталовская Таисия Сергеевна", "Панаиотиди Александра Михайловна", "Писаненко Алексей Михайлович", "Попов Николай Владимирович", "Свидерский Андрей Сергеевич", "Сергеев Илья Александрович", "Харитонов Антон Андреевич"], "БПМИ268": ["Аксенов Матвей Андреевич", "Артемьев Юлий Вадимович", "Асваров Асали Абилович", "Ахметшин Тимур Азатович", "Воронов Алексей Сергеевич", "Гладченко Иван", "Глоба Денис Антонович", "Гончаров Игорь Сергеевич", "Дегтярь Ксения Вячеславовна", "Демоненко Даниил Игоревич", "Дибиров Исмаил Ахмедович", "Журавлёв Роман Александрович", "Журавлева Анастасия Дмитриевна", "Крючков Алексей Дмитриевич", "Кудрявцев Максим Сергеевич", "Лугма Арафат", "Мамаев Адам Артурович", "Обидин Даниил Андреевич", "Перекрестова Александра Андреевна", "Рябченко Иван Алексеевич", "Салихова Амина Ильшатовна", "Самолазов Владислав Максимович", "Севикян Тигран Маратович", "Сербина Злата Вадимовна", "Тагиров Хабиб Русланович", "Тибилова Анна Азаматовна", "Тонконог Иван Александрович", "Шереметьев Дмитрий Евгеньевич", "Щербаков Иван Сергеевич", "Щербаков Матвей Сергеевич"], "БПМИ269": ["Аксененко Александр Алексеевич", "Афанасьева Анастасия", "Ахроров Олимджон Фуркатович", "Борисов Демид Дмитриевич", "Вартумян София Ивановна", "Головач Георгий Евгеньевич", "Горчаков Александр Вячеславович", "Грушанская Полина Максимовна", "Де Ян Де", "Дмитриев Матвей", "Еркесикли Тимур", "Забияко Дмитрий Юрьевич", "Земсков Егор Вячеславович", "Кирилин Александр Михайлович", "Комар Илья Викторович", "Курдюков Семён Алексеевич", "Леонович Александра Андреевна", "Маринин Денис Дмитриевич", "Плиева Алана Александровна", "Попова Арина Ярославовна", "Рожкова Алина Сергеевна", "Семененко Сергей Сергеевич", "Станкевич Роман Андреевич", "Тилькиева Светлана Валерьевна", "Тодорович Иван", "Турлакова Иоланта Денисовна", "Шарипов Тимур Марсович", "Шитов Роман Ярославович", "Шмелев Денис Михайлович"], "БПМИ2610": ["Акрамзода Бехруз Назирджон", "Алякина Эмилия Геннадьевна", "Арутюнян Айк Арутович", "Блинова Диана Ивановна", "Большенко Татьяна Вадимовна", "Горюнова Ольга Романовна", "Емельянов Константин Игоревич", "Зубенко Екатерина Андреевна", "Ильинов Илья Дмитриевич", "Клементьев Владислав Евгеньевич", "Козловцев Илья Денисович", "Кондратьева Мария Дмитриевна", "Коростелёв Тимур Андреевич", "Краснощеков Ярослав Андреевич", "Кучун Дмитрий Сергеевич", "Лаушкин Кирилл Алексеевич", "Мирчевский Никита Юрьевич", "Мологин Фёдор Дмитриевич", "Пестов Денис Александрович", "Петин Ярослав Андреевич", "Попов Илья Максимович", "Салихов Николай Андреевич", "Семенов Даниил Евгеньевич", "Смыр Баграт Русланович", "Труш Николай Николаевич", "Федотов Дмитрий Николаевич", "Хабаров Артем", "Чечельницкий Георгий Евгеньевич", "Ширшов Александр Эдуардович", "Юнусов Тимур Артурович", "Ямпольский Александр Леонидович"], "БПМИ2611": ["Балякин Артём Игоревич", "Бирюков Артём Дмитриевич", "Борисов Антон Сергеевич", "Боркова Алина Сергеевна", "Гавриленко Ярослав Романович", "Голышев Данила Сергеевич", "Горкунова Софья Павловна", "Дмитриев Антон Игоревич", "Докалин Андрей Павлович", "Дуванов Лука Сергеевич", "Жданов Савва Игнатьевич", "Зайцев Фёдор", "Коптев Иван Алексеевич", "Королев Александр Андреевич", "Кузнецов Никита Михайлович", "Курманбаев Нурмухаммед", "Маламант Михаил Ильич", "Петров Павел Павлович", "Рудакова Женни Дмитриевна", "Сепиашвили Иван Романович", "Сергеев Владислав Дмитриевич", "Сорокина Анна Олеговна", "Сотников Тимофей Александрович", "Терехов Денис Юрьевич"], "БПМИ2612": ["Александрова Майя Викторовна", "Афрамчук Владислав Сергеевич", "Бабарико Кирилл Дмитриевич", "Баринов Елисей Евгеньевич", "Дуйсенбай Артур", "Заец Александр Павлович", "Исаев Руслан Аразович", "Казазян Арина Гариковна", "Лысенок Илья Ильич", "Малышев Константин Викторович", "Матвеев Александр Валерьевич", "Оганов Марк Эрикович", "Орлянский Дмитрий Николаевич", "Пролецкий Марк", "Пьянкова Арина Дмитриевна", "Расулов Артём Геннадьевич", "Рахимов Олим Фарходович", "Рышкевич Кирилл Вадимович", "Сабит Ансар", "Сизова Вероника Алексеевна", "Симаков Георгий Владимирович", "Талдыкин Архип Александрович", "Тхай Суан Лам", "Шатилов Роман", "Юсипова Алина Камилевна"], "БПМИ2613": ["Айнулова Диана Ринатовна", "Алешина Екатерина Сергеевна", "Брусенцев Роман Романович", "Бычков Александр", "Васин Кирилл Максимович", "Ингильдеев Тимур Маратович", "Кирьянов Макар Александрович", "Кочеткова Милена Сергеевна", "Маршанкулов Эльдар Эдуардович", "Менщиков Артём Дмитриевич", "Мусаев Гасрат Парвиз Оглы", "Назаров Александр Викторович", "Никитин Владимир Михайлович", "Новоторцев Фёдор Алексеевич", "Перевозчиков Дмитрий Сергеевич", "Раджабзода Солех Сухроб", "Сидоренко Михаил Евгеньевич", "Сираканян Диана Давидовна", "Стрельцова Дарья Дмитриевна", "Сухинин Данил Максимович", "Удалов Макар Сергеевич", "Шурыгин Егор Сергеевич", "Янченко Валерия Евгеньевна"], "БПМИ2614": ["Акимов Максим Сергеевич", "Алиев Эмиль", "Андрианов Роман Николаевич", "Банов Иван Дмитриевич", "Белоусов Даниил", "Гаджиев Хайям Хаял Оглы", "Горюшин Даниил Максимович", "Дворянчикова Екатерина Сергеевна", "Демушкин Артём Сергеевич", "Джусупбаев Максат", "Дмитриев Святослав Игоревич", "Евсеев Кирилл Сергеевич", "Зарипов Ринас Ришатович", "Зарипова Александра Руслановна", "Ильялов Олег Сергеевич", "Карпова Алиса Алексеевна", "Кошелев Владимир Александрович", "Кривов Алексей Андреевич", "Кучканов Максим Артемович", "Мациевский Матвей Викторович", "Нгуен Нгок Бао Нам", "Сафин Мухаммад Ильсурович", "Соболев Арсений Васильевич", "Ташкеева Анна Фамиловна", "Хомколова Ева Викторовна", "Чикина Ксения Валерьевна", "Чистяков Андрей Максимович"], "БПМИ2615": ["Арухов Мурат Ибрагимович", "Басыров Риналь Харисович", "Беляева Алиса Витальевна", "Бондарук Олег Викторович", "Васюра Руслан", "Вершок Владимир Дмитриевич", "Ву Нгок Минь Чау", "Гонеев Намсыр Анатольевич", "Григорьева Мария Александровна", "Дилакян Арсен Гагикович", "Корнопальцева Вероника Сергеевна", "Кретов Пётр Сергеевич", "Манжиков Максим Наранович", "Нгуен Минь Дык", "Нейман-Заде Стефания Мурадовна", "Нурмухамедов Егор Денисович", "Очиров Наран Петрович", "Пирогов Владислав Евгеньевич", "Рвачев Артём Андреевич", "Рогачёв Егор Алексеевич", "Семенов Михаил Олегович", "Урусов Герман Викторович", "Шибанов Владислав Александрович"]}</script>
+<script id="app" data-k>
+{
+const R_=String.raw;
+const TOPIC={9:'Второй замечательный предел',10:'Эквивалентности',11:'Пределы через o-малое',12:'Непрерывность и разрывы',13:'Производная'};
+const P=[
+{id:'9.3',sh:9,
+st:R_`Вычислите предел \(\displaystyle\lim_{x\to+0}\frac{\sqrt{1-e^{-x}}-\sqrt{1-\cos x}}{\sqrt{\sin x}}\).`,
+sol:R_`<p><b>Ответ: 1.</b></p>
+<p>При малых \(x\gt0\) все подкоренные выражения положительны. Делим числитель и знаменатель на \(\sqrt x\):</p>
+\[\frac{\sqrt{1-e^{-x}}-\sqrt{1-\cos x}}{\sqrt{\sin x}}=\frac{\sqrt{\dfrac{1-e^{-x}}{x}}-\sqrt{x}\cdot\sqrt{\dfrac{1-\cos x}{x^2}}}{\sqrt{\dfrac{\sin x}{x}}}.\]
+<p>\(\dfrac{1-e^{-x}}{x}=\dfrac{e^{t}-1}{t}\big|_{t=-x}\to1\) (задача 9.1в, \(t\ne0\), \(t\to0\)); \(\dfrac{1-\cos x}{x^2}\to\dfrac12\); \(\dfrac{\sin x}{x}\to1\). Корень непрерывен на \([0,+\infty)\), поэтому числитель \(\to1-0\cdot\frac1{\sqrt2}=1\), знаменатель \(\to1\).</p>
+<p>Смысл: \(\sqrt{1-e^{-x}}\sim\sqrt x\), а \(\sqrt{1-\cos x}\sim\frac{x}{\sqrt2}=o(\sqrt x)\) — второе слагаемое более высокого порядка малости.</p>`,
+qs:[
+[R_`Почему \(\frac{1-e^{-x}}{x}\to1\)?`,R_`<p>Замена \(t=-x\): \(\frac{1-e^{-x}}{x}=\frac{e^{t}-1}{t}\). При \(x\to+0\) \(t\to0\), \(t\ne0\), а \(\frac{e^t-1}{t}\to1\) — следствие 2-го замечательного предела (9.1в). Теорема о пределе композиции применима, так как \(t\ne0\).</p>`],
+[R_`Почему можно перейти к пределу под корнем?`,R_`<p>\(\sqrt{\cdot}\) непрерывна на \([0,+\infty)\): если \(g(x)\to L\ge0\), то \(\sqrt{g(x)}\to\sqrt L\).</p>`],
+[R_`Почему предел только при \(x\to+0\)?`,R_`<p>При \(x\lt0\): \(1-e^{-x}\lt0\) и \(\sin x\lt0\), выражение не определено.</p>`],
+[R_`Найдите \(\lim\limits_{x\to+0}\frac{\sqrt{1-\cos x}}{x}\).`,R_`<p>\(1-\cos x=2\sin^2\frac x2\), значит \(\frac{\sqrt{1-\cos x}}{x}=\sqrt2\,\frac{\sin(x/2)}{x}\to\frac{1}{\sqrt2}\).</p>`]],
+crit:R_`<dl><dt>1</dt><dd>Ответ 1, обоснованы все три предела, понимает, что второе слагаемое \(=o(\sqrt x)\).</dd>
+<dt>0,5</dt><dd>Ответ верен, но эквивалентности подставлены в разность без объяснения, почему так можно; или не может обосновать один из пределов.</dd>
+<dt>0</dt><dd>Неверный ответ (например, \(1-\frac1{\sqrt2}\) или 0).</dd></dl>`},
+
+{id:'9.4',sh:9,
+st:R_`Вычислите пределы: а) \(\displaystyle\lim_{x\to1}\frac{\ln\left(x^2+\cos\frac{\pi x}{2}\right)}{\sqrt x-1}\); б) \(\displaystyle\lim_{x\to1}\frac{\ln(2x^2-x)}{\ln(x^4+x^2-x)}\).`,
+sol:R_`<p><b>Ответы: а) \(4-\pi\); б) \(\frac35\).</b></p>
+<p>Пусть \(t=x-1\to0\), \(t\ne0\).</p>
+<p><b>а)</b> \(\cos\frac{\pi x}{2}=\cos\left(\frac\pi2+\frac{\pi t}{2}\right)=-\sin\frac{\pi t}{2}\). Аргумент логарифма равен \(1+u\), где</p>
+\[u=2t+t^2-\sin\frac{\pi t}{2},\qquad \frac{u}{t}=2+t-\frac{\sin(\pi t/2)}{t}\to2-\frac\pi2\ne0.\]
+<p>Значит, \(u\to0\) и \(u\ne0\) вблизи \(t=0\), поэтому \(\frac{\ln(1+u)}{u}\to1\). Далее \(\sqrt x-1=\frac{t}{\sqrt{1+t}+1}\), то есть \(\frac{t}{\sqrt x-1}\to2\). Итого</p>
+\[\frac{\ln(1+u)}{u}\cdot\frac ut\cdot\frac{t}{\sqrt x-1}\to1\cdot\left(2-\frac\pi2\right)\cdot2=4-\pi.\]
+<p><b>б)</b> \(2x^2-x=1+3t+2t^2\), \(x^4+x^2-x=1+5t+7t^2+4t^3+t^4\). Оба аргумента \(=1+v\), \(v\to0\), \(\ln(1+v)\sim v\):</p>
+\[\frac{\ln(1+3t+2t^2)}{\ln(1+5t+\ldots)}\sim\frac{3t+2t^2}{5t+7t^2+\ldots}\to\frac35.\]`,
+qs:[
+[R_`Почему законна замена \(\ln(1+u)\) на \(u\)?`,R_`<p>\(\frac{\ln(1+u)}{u}\to1\) при \(u\to0\). Чтобы подставить \(u=u(t)\), нужно \(u(t)\to0\) и \(u(t)\ne0\) в проколотой окрестности — это следует из \(\frac ut\to2-\frac\pi2\ne0\).</p>`],
+[R_`Почему \(\frac{\sin(\pi t/2)}{t}\to\frac\pi2\)?`,R_`<p>\(\frac{\sin(\pi t/2)}{t}=\frac\pi2\cdot\frac{\sin s}{s}\), \(s=\frac{\pi t}{2}\to0\), \(s\ne0\); 1-й замечательный предел.</p>`],
+[R_`Как проверить ответ а) через производные (листок 13)?`,R_`<p>Числитель и знаменатель обращаются в 0 при \(x=1\), предел равен \(\frac{f'(1)}{g'(1)}\): \(f'(1)=\frac{2x-\frac\pi2\sin\frac{\pi x}{2}}{x^2+\cos\frac{\pi x}2}\Big|_{x=1}=2-\frac\pi2\), \(g'(1)=\frac12\). Получаем \(4-\pi\).</p>`],
+[R_`А если бы в знаменателе а) стоял \(\sqrt[3]x-1\)?`,R_`<p>\(\sqrt[3]{1+t}-1\sim\frac t3\), ответ \(3\left(2-\frac\pi2\right)=6-\frac{3\pi}{2}\).</p>`]],
+crit:R_`<dl><dt>1</dt><dd>Оба пункта; верно преобразован \(\cos\frac{\pi x}{2}\), обосновано, что аргумент логарифма \(\to1\), эквивалентности применены к множителям.</dd>
+<dt>0,5</dt><dd>Решён один пункт, или ошибка в знаке у \(\sin\frac{\pi t}2\), исправленная после вопроса.</dd>
+<dt>0</dt><dd>Нет метода, только ответы.</dd></dl>`},
+
+{id:'10.9',sh:10,
+st:R_`Вычислите предел \(\displaystyle\lim_{x\to a}\frac{\ln x-\ln a}{x-a}\), \(a\gt0\).`,
+sol:R_`<p><b>Ответ: \(\frac1a\).</b></p>
+<p>При \(x\) близких к \(a\) имеем \(x\gt0\). Положим \(t=\frac{x-a}{a}\to0\), \(t\ne0\). Тогда</p>
+\[\frac{\ln x-\ln a}{x-a}=\frac{\ln\frac xa}{x-a}=\frac{\ln(1+t)}{a\,t}\to\frac1a,\]
+<p>так как \(\ln(1+t)\sim t\) при \(t\to0\).</p>`,
+qs:[
+[R_`Почему \(\frac{\ln(1+t)}{t}\to1\)?`,R_`<p>\(\frac{\ln(1+t)}{t}=\ln(1+t)^{1/t}\), а \((1+t)^{1/t}\to e\) (2-й замечательный предел); \(\ln\) непрерывен в точке \(e\).</p>`],
+[R_`Какой смысл у этого предела?`,R_`<p>Это производная логарифма в точке \(a\): \((\ln x)'=\frac1x\).</p>`],
+[R_`Найдите \(\lim\limits_{x\to a}\frac{\log_b x-\log_b a}{x-a}\).`,R_`<p>\(\log_b x=\frac{\ln x}{\ln b}\), ответ \(\frac{1}{a\ln b}\).</p>`],
+[R_`Зачем условие \(a\gt0\)?`,R_`<p>Иначе \(\ln a\) не определён, и у \(\ln x\) нет проколотой окрестности точки \(a\le0\) в области определения (для \(a=0\) — только правая полуокрестность, и выражение не определено).</p>`]],
+crit:R_`<dl><dt>1</dt><dd>Верная замена, ссылка на \(\ln(1+t)\sim t\) с проверкой \(t\to0\), \(t\ne0\).</dd>
+<dt>0,5</dt><dd>Ответ верен, но эквивалентность «\(\ln x-\ln a\sim x-a\)» без вывода, или потерян множитель \(\frac1a\) и исправлен.</dd>
+<dt>0</dt><dd>Только ответ.</dd></dl>`},
+
+{id:'10.10',sh:10,
+st:R_`Вычислите предел \(\displaystyle\lim_{x\to a}\frac{a^x-x^a}{x-a}\), \(a\gt0\).`,
+sol:R_`<p><b>Ответ: \(a^a(\ln a-1)\).</b></p>
+<p>Вычтем и прибавим \(a^a\):</p>
+\[\frac{a^x-x^a}{x-a}=\frac{a^x-a^a}{x-a}-\frac{x^a-a^a}{x-a}.\]
+<p><b>Первое слагаемое.</b> \(\frac{a^x-a^a}{x-a}=a^a\cdot\frac{a^{x-a}-1}{x-a}=a^a\cdot\frac{e^{(x-a)\ln a}-1}{x-a}\to a^a\ln a\), так как \(e^s-1\sim s\) (при \(a=1\) слагаемое тождественно 0, формула тоже даёт 0).</p>
+<p><b>Второе.</b> \(\frac{x^a-a^a}{x-a}=a^a\cdot\frac{\left(1+\frac{x-a}{a}\right)^a-1}{x-a}\to a^a\cdot\frac aa=a^a\), так как \((1+t)^\alpha-1\sim\alpha t\).</p>
+<p>Итого \(a^a\ln a-a^a=a^a(\ln a-1)\).</p>`,
+qs:[
+[R_`Проверьте ответ при \(a=1\).`,R_`<p>\(\frac{1-x}{x-1}=-1\), формула: \(1\cdot(0-1)=-1\). ✓</p>`],
+[R_`При каком \(a\) предел равен 0 и почему это не случайно?`,R_`<p>При \(a=e\). Графики \(e^x\) и \(x^e\) касаются в точке \(x=e\): у обеих функций там значение \(e^e\) и производная \(e^e\). Более того, \(e^x\ge x^e\) при \(x\gt0\) (\(\frac{\ln x}{x}\le\frac1e\)).</p>`],
+[R_`Какой смысл у предела?`,R_`<p>Это производная функции \(a^x-x^a\) в точке \(a\): \(a^x\ln a-a x^{a-1}\big|_{x=a}=a^a\ln a-a^a\).</p>`],
+[R_`Почему нельзя сразу заменить \(a^x-x^a\) на что-то эквивалентное?`,R_`<p>Эквивалентности заменяют множители, а не слагаемые разности. Сначала разность надо разбить на две «хорошие» дроби, у каждой из которых есть конечный предел.</p>`]],
+crit:R_`<dl><dt>1</dt><dd>Разбиение через \(\pm a^a\), обе эквивалентности обоснованы, ответ \(a^a(\ln a-1)\).</dd>
+<dt>0,5</dt><dd>Верно найдено одно слагаемое, во втором арифметическая ошибка; или замена эквивалентностями в разности без обоснования, но с верным ответом.</dd>
+<dt>0</dt><dd>Нет метода.</dd></dl>`},
+
+{id:'11.5',sh:11,
+st:R_`Вычислите предел \(\displaystyle\lim_{x\to\pi}\left(\frac{\cos x}{\cos 3x}\right)^{\frac{1}{(\sqrt{\pi x}-\pi)^2}}\).`,
+sol:R_`<p><b>Ответ: \(e^{16}\).</b></p>
+<p>Пусть \(t=x-\pi\to0\). \(\cos x=-\cos t\), \(\cos3x=\cos(3\pi+3t)=-\cos3t\). Поэтому</p>
+\[\frac{\cos x}{\cos3x}=\frac{\cos t}{\cos3t}=\frac{1-\frac{t^2}2+o(t^2)}{1-\frac{9t^2}2+o(t^2)}=1+\frac{4t^2+o(t^2)}{1-\frac{9t^2}{2}+o(t^2)}=1+4t^2+o(t^2).\]
+<p>Показатель: \(\sqrt{\pi x}-\pi=\sqrt\pi(\sqrt x-\sqrt\pi)=\frac{\sqrt\pi\,t}{\sqrt x+\sqrt\pi}\), поэтому \(\frac{\sqrt{\pi x}-\pi}{t}\to\frac12\) и \((\sqrt{\pi x}-\pi)^2=\frac{t^2}{4}(1+o(1))\).</p>
+<p>По задаче 10.1 с \(\alpha=4t^2+o(t^2)\), \(\beta=(\sqrt{\pi x}-\pi)^2\):</p>
+\[\frac\alpha\beta=\frac{4t^2+o(t^2)}{\frac{t^2}{4}(1+o(1))}\to16\quad\Rightarrow\quad\text{предел}=e^{16}.\]`,
+qs:[
+[R_`Почему \(\cos3x=-\cos3t\)?`,R_`<p>\(\cos(3\pi+3t)=\cos(\pi+3t)\) (период \(2\pi\)), а \(\cos(\pi+\theta)=-\cos\theta\).</p>`],
+[R_`Обоснуйте деление разложений.`,R_`<p>\(\frac{1+a}{1+b}=1+\frac{a-b}{1+b}\), где \(a-b=4t^2+o(t^2)\), \(1+b\to1\). Значит \(\frac{a-b}{1+b}=(4t^2+o(t^2))(1+o(1))=4t^2+o(t^2)\).</p>`],
+[R_`Сформулируйте утверждение 10.1, которое используется.`,R_`<p>Если \(\alpha,\beta\to0\), \(\alpha,\beta\ne0\) в проколотой окрестности и \(\frac\alpha\beta\to\lambda\), то \((1+\alpha)^{1/\beta}\to e^\lambda\).</p>`],
+[R_`Каким был бы ответ с показателем \(\frac1{(x-\pi)^2}\)?`,R_`<p>\(e^4\): \(\frac{4t^2}{t^2}\to4\). Ловушка: множитель \(\frac14\) от \((\sqrt{\pi x}-\pi)^2\) превращает \(e^4\) в \(e^{16}\).</p>`]],
+crit:R_`<dl><dt>1</dt><dd>Верная замена и знаки косинусов, разложение до \(t^2\), правильный множитель в показателе, ответ \(e^{16}\).</dd>
+<dt>0,5</dt><dd>Метод верен, но потерян множитель (\(e^4\)) или ошибка в знаках, исправленная после вопроса; не может обосновать деление разложений.</dd>
+<dt>0</dt><dd>«\(1^\infty=1\)» или нет метода.</dd></dl>`},
+
+{id:'11.6',sh:11,
+st:R_`Вычислите предел \(\displaystyle\lim_{x\to1}x^{\tg\frac{\pi x}{2}}\).`,
+sol:R_`<p><b>Ответ: \(e^{-2/\pi}\).</b></p>
+<p>\(x^{\tg\frac{\pi x}2}=e^{\tg\frac{\pi x}{2}\cdot\ln x}\). Пусть \(t=x-1\to0\), \(t\ne0\):</p>
+\[\tg\frac{\pi x}{2}=\tg\left(\frac\pi2+\frac{\pi t}{2}\right)=-\ctg\frac{\pi t}{2}=-\frac{\cos\frac{\pi t}2}{\sin\frac{\pi t}2}.\]
+\[\tg\frac{\pi x}{2}\cdot\ln x=-\cos\frac{\pi t}{2}\cdot\frac{t}{\sin\frac{\pi t}{2}}\cdot\frac{\ln(1+t)}{t}\to-1\cdot\frac2\pi\cdot1=-\frac2\pi.\]
+<p>Экспонента непрерывна, поэтому предел равен \(e^{-2/\pi}\).</p>
+<p>Другой путь — задача 10.1: \(x^{\tg\frac{\pi x}2}=(1+t)^{1/\beta}\), \(\beta=\frac{1}{\tg\frac{\pi x}{2}}=-\tg\frac{\pi t}{2}\sim-\frac{\pi t}{2}\), \(\frac t\beta\to-\frac2\pi\).</p>`,
+qs:[
+[R_`Какой тип неопределённости? Одинаков ли он слева и справа?`,R_`<p>\(1^\infty\). При \(x\to1-0\) \(\tg\frac{\pi x}2\to+\infty\), при \(x\to1+0\) — к \(-\infty\). Но произведение \(\tg\frac{\pi x}{2}\cdot\ln x\) с обеих сторон стремится к \(-\frac2\pi\), так что предел двусторонний.</p>`],
+[R_`Почему \(\tg\left(\frac\pi2+y\right)=-\ctg y\)?`,R_`<p>\(\sin\left(\frac\pi2+y\right)=\cos y\), \(\cos\left(\frac\pi2+y\right)=-\sin y\).</p>`],
+[R_`Найдите \(\lim\limits_{x\to1}(2-x)^{\tg\frac{\pi x}{2}}\).`,R_`<p>\(\tg\frac{\pi x}2\cdot\ln(1-t)\sim\left(-\frac{2}{\pi t}\right)(-t)=\frac2\pi\), ответ \(e^{2/\pi}\).</p>`],
+[R_`Почему можно перейти к пределу под экспонентой?`,R_`<p>\(e^y\) непрерывна: если \(g(x)\to L\), то \(e^{g(x)}\to e^L\).</p>`]],
+crit:R_`<dl><dt>1</dt><dd>Переход к экспоненте (или 10.1), верная формула приведения, обоснованные эквивалентности, ответ \(e^{-2/\pi}\).</dd>
+<dt>0,5</dt><dd>Ошибка в знаке (\(e^{2/\pi}\)), исправленная после вопроса; нет обоснования непрерывности экспоненты.</dd>
+<dt>0</dt><dd>Ответ 1 или нет метода.</dd></dl>`},
+
+{id:'12.10',sh:12,
+st:R_`Приведите пример функции, множество точек разрыва которой есть \(\Z\).`,
+sol:R_`<p><b>Пример:</b> \(f(x)=[x]\) (целая часть).</p>
+<p><b>Непрерывность вне \(\Z\).</b> Если \(a\notin\Z\), то \(a\in(n,n+1)\) для некоторого \(n\in\Z\). На интервале \((n,n+1)\) функция постоянна (\(=n\)), он содержит окрестность \(a\), значит \(f\) непрерывна в \(a\).</p>
+<p><b>Разрыв в целых точках.</b> Пусть \(a=n\in\Z\). Слева от \(n\) (на \((n-1,n)\)) \(f=n-1\), справа (на \([n,n+1)\)) \(f=n\):</p>
+\[f(n-0)=n-1\ne n=f(n+0).\]
+<p>Односторонние пределы не совпадают — разрыв первого рода (скачок). Множество точек разрыва ровно \(\Z\).</p>
+<p>Подходит и \(\{x\}\), и \(f(x)=1\) при \(x\in\Z\), \(0\) иначе (устранимые разрывы).</p>`,
+qs:[
+[R_`Приведите пример, где все разрывы в \(\Z\) устранимые; второго рода.`,R_`<p>Устранимые: \(f=1\) на \(\Z\), \(0\) вне \(\Z\). Второго рода: \(f(x)=\frac1{\sin\pi x}\) при \(x\notin\Z\), \(f(n)=0\) — односторонние пределы бесконечны.</p>`],
+[R_`Существует ли функция, непрерывная ровно в одной точке?`,R_`<p>Да: \(f(x)=x\,D(x)\), где \(D\) — функция Дирихле. В нуле \(|f(x)|\le|x|\to0\); в точке \(a\ne0\) по рациональным \(f\to a\), по иррациональным \(f\to0\).</p>`],
+[R_`Функция с множеством разрывов \(\{0\}\cup\left\{\frac1n\right\}\)?`,R_`<p>\(f=1\) в точках \(\frac1n\), \(0\) в остальных. В \(\frac1n\) — устранимый разрыв, в 0 предела нет (вдоль \(\frac1n\) значения 1, вдоль иррациональных 0), в остальных точках \(f\) локально нулевая.</p>`],
+[R_`Функция, разрывная ровно в рациональных точках?`,R_`<p>Функция Римана (12.13): непрерывна в иррациональных, в рациональных — устранимый разрыв.</p>`]],
+crit:R_`<dl><dt>1</dt><dd>Пример определён на всём \(\R\); доказаны и разрыв в каждой целой точке (через односторонние пределы), и непрерывность в нецелых.</dd>
+<dt>0,5</dt><dd>Пример верен, но обоснование «по картинке» или не показана непрерывность вне \(\Z\).</dd>
+<dt>0</dt><dd>Неверный пример. Если взята \(\frac1{\sin\pi x}\) без доопределения в целых точках — попросить доопределить и объяснить, что такое разрыв в точке.</dd></dl>`},
+
+{id:'12.11',sh:12,
+st:R_`Приведите пример непрерывной и ограниченной на \(\R\) функции, которая не достигает ни точной верхней, ни точной нижней грани множества своих значений.`,
+sol:R_`<p><b>Пример:</b> \(f(x)=\arctg x\).</p>
+<p>Она непрерывна на \(\R\) и принимает значения в \(\left(-\frac\pi2,\frac\pi2\right)\), то есть ограничена, и \(\pm\frac\pi2\) не принимает.</p>
+<p><b>\(\sup f=\frac\pi2\).</b> \(\frac\pi2\) — верхняя граница, и \(\lim\limits_{x\to+\infty}\arctg x=\frac\pi2\) (8.7): для любого \(\varepsilon\gt0\) найдётся \(x\) с \(\arctg x\gt\frac\pi2-\varepsilon\). Значит, меньшей верхней границы нет. Аналогично \(\inf f=-\frac\pi2\) (предел на \(-\infty\)).</p>
+<p>Точные грани не достигаются, потому что \(|\arctg x|\lt\frac\pi2\) для всех \(x\).</p>
+<p>Подходят также \(\frac{x}{1+|x|}\) и \(\operatorname{th}x\).</p>`,
+qs:[
+[R_`Почему это не противоречит теореме Вейерштрасса?`,R_`<p>Теорема — про отрезок. \(\R\) не отрезок; на любом \([-M,M]\) \(\arctg\) достигает максимума в точке \(M\).</p>`],
+[R_`Может ли так себя вести непрерывная периодическая функция?`,R_`<p>Нет: множество её значений совпадает с множеством значений на отрезке \([0,T]\), а там грани достигаются.</p>`],
+[R_`\(f\) непрерывна на \(\R\), \(f(x)\to0\) при \(x\to\pm\infty\), \(f(0)=1\). Достигает ли \(f\) максимума? Минимума?`,R_`<p>Максимума — да: найдём \(M\) с \(|f(x)|\lt1\) при \(|x|\gt M\); на \([-M,M]\) максимум \(\ge f(0)=1\) достигается и он больше значений вне отрезка. Минимума — не обязательно: \(\frac1{1+x^2}\) не достигает \(\inf=0\).</p>`],
+[R_`Подходит ли \(\frac{x}{1+x^2}\)?`,R_`<p>Нет: она достигает максимума \(\frac12\) при \(x=1\) и минимума \(-\frac12\) при \(x=-1\).</p>`]],
+crit:R_`<dl><dt>1</dt><dd>Пример + доказательство, что \(\pm\frac\pi2\) — именно точные грани (через пределы на бесконечности) и что они не достигаются (строгое неравенство).</dd>
+<dt>0,5</dt><dd>Пример верен, но не доказано, что это точные грани, или нет обоснования непрерывности/ограниченности.</dd>
+<dt>0</dt><dd>Пример, достигающий одной из граней (например, \(\frac{x}{1+x^2}\)).</dd></dl>`},
+
+{id:'13.6',sh:13,
+st:R_`Найдите производную функции \(f(x)=\begin{cases}x^2\sin\frac1x,&x\ne0,\\0,&x=0\end{cases}\) во всех точках числовой прямой. Непрерывна ли производная в точке 0?`,
+sol:R_`<p><b>При \(x\ne0\)</b> функция в окрестности задаётся формулой, по правилам дифференцирования</p>
+\[f'(x)=2x\sin\frac1x+x^2\cos\frac1x\cdot\left(-\frac1{x^2}\right)=2x\sin\frac1x-\cos\frac1x.\]
+<p><b>При \(x=0\)</b> — только по определению:</p>
+\[\frac{f(h)-f(0)}{h}=h\sin\frac1h,\qquad\left|h\sin\frac1h\right|\le|h|\to0\ \Rightarrow\ f'(0)=0.\]
+<p><b>Производная в 0 не непрерывна.</b> \(2x\sin\frac1x\to0\), а \(\cos\frac1x\) предела не имеет: при \(x_n=\frac1{2\pi n}\to0\) \(f'(x_n)=-1\), при \(y_n=\frac1{\pi(2n+1)}\to0\) \(f'(y_n)=1\). Значит, \(\lim\limits_{x\to0}f'(x)\) не существует — разрыв второго рода (нет даже односторонних пределов).</p>
+<p class="warn">Типичная ошибка: искать \(f'(0)\) подстановкой \(x=0\) в формулу для \(x\ne0\) или как \(\lim\limits_{x\to0}f'(x)\).</p>`,
+qs:[
+[R_`Почему при \(x\ne0\) можно пользоваться формулами?`,R_`<p>Производная — локальное понятие: у точки \(x\ne0\) есть окрестность без нуля, где \(f(x)=x^2\sin\frac1x\), а это композиция и произведение дифференцируемых функций.</p>`],
+[R_`При каких \(\alpha\gt0\) функция \(x^\alpha\sin\frac1x\) (\(f(0)=0\)) дифференцируема в 0? Когда \(f'\) непрерывна в 0?`,R_`<p>Дифференцируема \(\iff\alpha\gt1\) (\(h^{\alpha-1}\sin\frac1h\to0\)). \(f'(x)=\alpha x^{\alpha-1}\sin\frac1x-x^{\alpha-2}\cos\frac1x\to0\iff\alpha\gt2\).</p>`],
+[R_`Сравните с 13.1и: \(x\sin\frac1x\).`,R_`<p>Не дифференцируема в 0: \(\frac{f(h)}{h}=\sin\frac1h\) предела не имеет. Непрерывна в 0.</p>`],
+[R_`Ограничена ли \(f'\) в окрестности нуля?`,R_`<p>Да: \(|f'(x)|\le2|x|+1\). То есть производная существует всюду, ограничена, но разрывна.</p>`]],
+crit:R_`<dl><dt>1</dt><dd>\(f'(x)\) при \(x\ne0\), \(f'(0)=0\) по определению, разрыв \(f'\) в 0 доказан двумя последовательностями.</dd>
+<dt>0,5</dt><dd>\(f'(0)\) найдено подстановкой или через \(\lim f'(x)\); или разрыв лишь заявлен без доказательства.</dd>
+<dt>0</dt><dd>«\(f'(0)\) не существует» или «\(f'\) непрерывна».</dd></dl>`},
+
+{id:'13.7',sh:13,
+st:R_`Существует ли функция, дифференцируемая лишь в целых точках?`,
+sol:R_`<p><b>Да:</b> \(f(x)=\sin^2(\pi x)\cdot D(x)\), где \(D\) — функция Дирихле (\(1\) на \(\Q\), \(0\) вне \(\Q\)).</p>
+<p><b>В целой точке \(n\)</b>: \(f(n)=0\) и \(|\sin\pi x|=|\sin\pi(x-n)|\le\pi|x-n|\), поэтому</p>
+\[\left|\frac{f(x)-f(n)}{x-n}\right|\le\frac{\sin^2(\pi x)}{|x-n|}\le\pi^2|x-n|\to0\ \Rightarrow\ f'(n)=0.\]
+<p><b>В нецелой точке \(a\)</b>: \(\sin^2(\pi a)\ne0\). По рациональным \(x_k\to a\): \(f(x_k)=\sin^2\pi x_k\to\sin^2\pi a\ne0\); по иррациональным: \(f=0\). Предела нет, \(f\) разрывна в \(a\), а значит, и не дифференцируема (дифференцируемость влечёт непрерывность).</p>`,
+qs:[
+[R_`Почему не годится \(\sin(\pi x)\,D(x)\)?`,R_`<p>В целой точке \(n\) разностное отношение по рациональным \(x\) равно \(\frac{\sin\pi x}{x-n}\to\pi\cos\pi n=\pm\pi\), по иррациональным — 0. Предела нет. Но эта функция непрерывна ровно в целых точках — пример к другой задаче.</p>`],
+[R_`Почему дифференцируемость влечёт непрерывность?`,R_`<p>\(f(a+h)-f(a)=f'(a)h+\alpha(h)h\to0\) при \(h\to0\).</p>`],
+[R_`Функция, дифференцируемая ровно в точках 0 и 1?`,R_`<p>\(x^2(x-1)^2D(x)\): в 0 \(|f(x)/x|\le|x|(x-1)^2\to0\), в 1 аналогично, в остальных точках разрывна.</p>`],
+[R_`А дифференцируемая всюду, кроме целых точек?`,R_`<p>\(|\sin\pi x|\): в точке \(n\) односторонние производные \(\pm\pi\) различны, вне \(\Z\) — композиция дифференцируемых.</p>`]],
+crit:R_`<dl><dt>1</dt><dd>Пример + дифференцируемость в целых точках (оценка \(|\sin\pi x|\le\pi|x-n|\)) + недифференцируемость вне \(\Z\) через разрывность.</dd>
+<dt>0,5</dt><dd>Пример верен, но обоснована только одна часть, или оценка \(\sin^2\) не объяснена.</dd>
+<dt>0</dt><dd>Ответ «нет» или пример \(\sin(\pi x)D(x)\).</dd></dl>`}
+];
+const PM=Object.fromEntries(P.map(p=>[p.id,p]));
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=x=>String(x).replace('.',',');
+const tp=el=>{const M=window.MathJax;if(el&&M&&M.typesetPromise){(M.startup&&M.startup.promise||Promise.resolve()).then(()=>{if(M.typesetClear)M.typesetClear([el]);return M.typesetPromise([el])}).catch(()=>{})}};
+const R=JSON.parse($('rosters').textContent);
+const GROUPS=Object.keys(R);
+const headK=[...document.head.children].filter(e=>e.hasAttribute('data-k')).map(e=>e.cloneNode(true));
+const bodyK=[...document.body.children].filter(e=>e.hasAttribute('data-k')).map(e=>e.cloneNode(true));
+let S={};try{S=JSON.parse($('state').textContent)||{}}catch(e){}
+const LSK='zash3:'+location.pathname;
+let dirty=false;
+try{const d=JSON.parse(localStorage.getItem(LSK)||'null');if(d&&(d.t||0)>(S.t||0)){S=d;dirty=true}}catch(e){}
+S.rec=S.rec||{};S.extra=S.extra||{};S.group=GROUPS.includes(S.group)?S.group:'БПМИ266';delete S.pool;
+for(const r of Object.values(S.rec))if(r.tasks)for(const t of r.tasks)if(!t.id)t.id=t.l+'.'+t.n;
+let art=null,dl=null,view='take',sel=null,flt='all',shf=0,openSol=false;
+
+const gid=g=>g.replace(/\D/g,'');
+const roster=g=>R[g].concat(S.extra[g]||[]);
+const K=(g,n)=>g+'|'+n;
+const rec=n=>S.rec[K(S.group,n)];
+const status=r=>!r?'none':r.abs?'abs':r.done?'done':r.tasks?'prog':'none';
+const score=r=>r&&r.tasks?r.tasks.reduce((a,t)=>a+(t.s||0),0):0;
+
+function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2600)}
+function ask(m,yes){return new Promise(res=>{$('dlgm').textContent=m;$('dlgy').textContent=yes||'Да';$('dlg').hidden=false;const done=v=>{$('dlg').hidden=true;$('dlgy').onclick=$('dlgn').onclick=null;res(v)};$('dlgy').onclick=()=>done(true);$('dlgn').onclick=()=>done(false)})}
+function touch(){S.t=Date.now();dirty=true;try{localStorage.setItem(LSK,JSON.stringify(S))}catch(e){}renderSave()}
+function renderSave(){const p=$('savest');p.textContent=dirty?'Есть несохранённое':'Сохранено';p.className='pill'+(dirty?' warn':'');$('savebtn').disabled=!dirty}
+function buildDoc(){
+  const head=headK.map(e=>e.outerHTML).join('\n');
+  const body=bodyK.map(e=>{const c=e.cloneNode(true);if(c.id==='state')c.textContent=JSON.stringify(S).replace(/</g,'\\u003c');return c.outerHTML}).join('\n');
+  return '<!DOCTYPE html>\n<html lang="ru">\n<head>\n'+head+'\n</head>\n<body>\n'+body+'\n</body>\n</html>';
+}
+async function save(){
+  if(!art){toast('Сохранено в этом браузере — общее сохранение здесь недоступно');return}
+  try{$('savest').textContent='Сохраняю…';await art.publish(buildDoc());dirty=false;renderSave()}
+  catch(e){const c=e&&(e.code||e.name||'');toast(/conflict/i.test(c)?'Страница обновилась в другом окне — повторите действие':/not_(granted|writer)/i.test(c)?'Нет прав на сохранение — данные остались в этом браузере':'Не удалось сохранить, данные остались в этом браузере');renderSave()}
+}
+
+function route(){
+  const h=location.hash.slice(1);
+  const m=h.match(/^g(\d+)-(\d+)$/);
+  if(m){const g=GROUPS.find(x=>gid(x)===m[1]);if(g){S.group=g;sel=roster(g)[+m[2]]||null}view='take'}
+  else view=h==='tasks'||h==='pool'?'tasks':h==='results'?'results':'take';
+  if(view==='take'&&!m)sel=null;
+  render();
+}
+function go(n){location.hash=n==null?'take':'g'+gid(S.group)+'-'+roster(S.group).indexOf(n)}
+
+function render(){
+  for(const a of document.querySelectorAll('nav a'))a.classList.toggle('on',a.dataset.v===view);
+  $('v-take').hidden=view!=='take';$('v-tasks').hidden=view!=='tasks';$('v-res').hidden=view!=='results';
+  $('grp').value=S.group;
+  if(view==='take'){renderList();renderTicket()}else if(view==='tasks')renderAll();else renderRes();
+  renderSave();
+}
+
+const card=(p,t,i,locked)=>`<article class="task" data-id="${p.id}">
+<div class="th"><div class="tg"><span class="num">${p.id}</span><span class="topic">${TOPIC[p.sh]}</span></div>
+${t?`<div class="seg" role="group" aria-label="Оценка за ${p.id}">${[0,0.5,1].map(s=>`<button data-t="${i}" data-s="${s}" class="${t.s===s?'on':''}" ${locked?'disabled':''}>${fmt(s)}</button>`).join('')}</div>`:''}</div>
+<div class="stmt">${p.st}</div>
+<details class="sol"${openSol&&t?' open':''}><summary>Решение</summary><div class="in">${p.sol}</div></details>
+<details class="qs"><summary>Дополнительные вопросы · ${p.qs.length}</summary><div class="in"><ol>${p.qs.map(q=>`<li><details><summary>${q[0]}</summary><div class="in">${q[1]}</div></details></li>`).join('')}</ol></div></details>
+<details class="crit"><summary>Критерии оценки</summary><div class="in">${p.crit}</div></details>
+${t?`<textarea data-n="${i}" placeholder="Заметки: что спросил, где ошибся" ${locked?'disabled':''}>${esc(t.note||'')}</textarea>`:''}
+</article>`;
+
+const FL=[['all','Все'],['none','Не сдавали'],['prog','Идёт'],['done','Сдали'],['abs','Неявка']];
+function renderList(){
+  const r=roster(S.group),q=$('q').value.trim().toLowerCase();
+  $('flt').innerHTML=FL.map(([k,t])=>{const c=k==='all'?r.length:r.filter(n=>status(rec(n))===k).length;return `<button data-f="${k}" class="${flt===k?'on':''}">${t} ${c}</button>`}).join('');
+  $('rows').innerHTML=r.map((n,i)=>({n,i,r:rec(n)})).filter(o=>(flt==='all'||status(o.r)===flt)&&(!q||o.n.toLowerCase().includes(q))).map(o=>{
+    const st=status(o.r),lab=st==='done'?fmt(score(o.r))+' / 4':st==='prog'?'идёт':st==='abs'?'н/я':'—';
+    return `<button class="row${o.n===sel?' sel':''}" data-i="${o.i}"><span class="i">${o.i+1}</span><span>${esc(o.n)}</span><span class="s st-${st}">${lab}</span></button>`}).join('')||'<p class="mut sm">Никого не найдено</p>';
+  $('v-take').classList.toggle('has',!!sel);
+}
+
+function renderTicket(){
+  const T=$('ticket');
+  if(!sel){const r=roster(S.group),d=r.filter(n=>status(rec(n))==='done');
+    T.innerHTML=`<div class="empty"><h2 style="color:var(--ink);font-size:30px;margin-bottom:10px">${esc(S.group)}</h2>Выберите студента в списке, чтобы вытянуть билет. Сдали ${d.length} из ${r.length}.</div>`;return}
+  const r=rec(sel),st=status(r),locked=st==='done';
+  let h=`<button class="back" id="bk">← К списку</button><div class="who"><div><h2>${esc(sel)}</h2><p class="mut sm" style="margin:6px 0 0">${esc(S.group)} · ${st==='done'?'защита завершена':st==='prog'?'идёт защита'+(r.at?' · начата в '+new Date(r.at).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}):''):st==='abs'?'неявка':'ещё не защищался'}</p></div>`;
+  if(r&&r.tasks)h+=`<div class="tot"><div class="num" id="tot">${r.tasks.some(t=>t.s!=null)?fmt(score(r)):'—'}</div><div class="mut sm">из 4</div></div>`;
+  h+='</div>';
+  if(!r||!r.tasks){
+    h+=`<div class="draw"><p class="mut" style="margin:0">Попытка одна. Будут выбраны 4 случайные задачи из 10.</p><label class="chk"><input type="checkbox" id="diff" ${S.diff?'checked':''}> из разных листков</label><button class="pri" id="drw">Вытянуть билет</button>${st==='abs'?'<button id="unabs">Снять неявку</button>':'<button id="abs">Отметить неявку</button>'}</div>`;
+  }else{
+    h+=`<div class="bar"><button id="tsol">${openSol?'Свернуть решения':'Раскрыть решения'}</button><span class="mut sm">Билет: ${r.tasks.map(t=>esc(t.id)).join(', ')}</span></div>`;
+    h+=r.tasks.map((t,i)=>PM[t.id]?card(PM[t.id],t,i,locked):`<article class="task"><div class="num">${esc(t.id)}</div></article>`).join('');
+    h+=`<textarea class="note" id="cm" placeholder="Общий комментарий" ${locked?'disabled':''}>${esc(r.note||'')}</textarea>`;
+    h+='<div class="acts">'+(locked?'<button id="unlock">Исправить оценки</button>':`<button class="pri" id="fin">${finLabel(r)}</button>`)+'<button class="danger" id="rst">Сбросить билет</button></div>';
+  }
+  T.innerHTML=h;
+  const f=$('fin');if(f)f.disabled=r.tasks.some(t=>t.s==null);
+  tp(T);
+}
+function finLabel(r){const left=r.tasks.filter(t=>t.s==null).length;return left?'Оцените ещё '+left:'Завершить и сохранить'}
+
+function rnd(n){const u=new Uint32Array(1);crypto.getRandomValues(u);return u[0]%n}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function draw(){
+  let pick;
+  if(S.diff){pick=shuffle([9,10,11,12,13]).slice(0,4).map(s=>shuffle(P.filter(p=>p.sh===s))[0])}
+  else pick=shuffle(P).slice(0,4);
+  pick.sort((a,b)=>a.sh-b.sh||parseFloat(a.id)-parseFloat(b.id));
+  S.rec[K(S.group,sel)]={tasks:pick.map(p=>({id:p.id,s:null,note:''})),at:Date.now(),done:0,abs:false,note:''};
+  openSol=false;touch();render();
+}
+
+$('ticket').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;const r=rec(sel);
+  if(b.id==='bk')go(null);
+  else if(b.id==='drw')draw();
+  else if(b.id==='abs'){S.rec[K(S.group,sel)]={abs:true,at:Date.now()};touch();render();save()}
+  else if(b.id==='unabs'){delete S.rec[K(S.group,sel)];touch();render()}
+  else if(b.dataset.s!=null&&r&&r.tasks){
+    const t=r.tasks[+b.dataset.t],s=+b.dataset.s;t.s=t.s===s?null:s;
+    for(const x of b.parentNode.children)x.classList.toggle('on',+x.dataset.s===t.s);
+    $('tot').textContent=r.tasks.some(x=>x.s!=null)?fmt(score(r)):'—';const f=$('fin');if(f){f.textContent=finLabel(r);f.disabled=r.tasks.some(x=>x.s==null)}
+    touch();renderList();
+  }
+  else if(b.id==='tsol'){openSol=!openSol;for(const d of $('ticket').querySelectorAll('details.sol'))d.open=openSol;b.textContent=openSol?'Свернуть решения':'Раскрыть решения'}
+  else if(b.id==='fin'){r.done=Date.now();touch();render();save()}
+  else if(b.id==='unlock'){r.done=0;touch();render()}
+  else if(b.id==='rst'){if(await ask('Сбросить билет и оценки для «'+sel+'»? По правилам попытка одна — делайте это только при ошибке.','Сбросить')){delete S.rec[K(S.group,sel)];touch();render()}}
+});
+$('ticket').addEventListener('change',e=>{if(e.target.id==='diff'){S.diff=e.target.checked;touch()}});
+$('ticket').addEventListener('input',e=>{const r=rec(sel);if(!r||!r.tasks)return;if(e.target.id==='cm')r.note=e.target.value;else if(e.target.dataset.n!=null)r.tasks[+e.target.dataset.n].note=e.target.value;else return;touch()});
+$('rows').addEventListener('click',e=>{const b=e.target.closest('.row');if(b)go(roster(S.group)[+b.dataset.i])});
+$('flt').addEventListener('click',e=>{const b=e.target.closest('button');if(b){flt=b.dataset.f;renderList()}});
+$('q').addEventListener('input',renderList);
+$('addf').addEventListener('submit',e=>{e.preventDefault();const n=$('addn').value.trim();if(!n)return;if(roster(S.group).includes(n)){toast('Такой студент уже есть');return}(S.extra[S.group]=S.extra[S.group]||[]).push(n);$('addn').value='';touch();renderList()});
+$('grp').innerHTML=GROUPS.map(g=>`<option>${esc(g)}</option>`).join('');
+$('grp').addEventListener('change',e=>{S.group=e.target.value;sel=null;touch();if(view==='take'&&location.hash!=='#take')location.hash='take';else render()});
+$('savebtn').addEventListener('click',save);
+
+function renderAll(){
+  $('shc').innerHTML=[0,9,10,11,12,13].map(s=>`<button data-sh="${s}" class="${s===shf?'on':''}">${s?'Листок '+s:'Все'}</button>`).join('');
+  const L=$('alll');L.innerHTML=P.filter(p=>!shf||p.sh===shf).map(p=>card(p)).join('');tp(L);
+}
+$('shc').addEventListener('click',e=>{const b=e.target.closest('[data-sh]');if(b){shf=+b.dataset.sh;renderAll()}});
+
+function rowsRes(){return roster(S.group).map((n,i)=>{const r=rec(n),st=status(r);return{i,n,st,r,sc:st==='done'?score(r):null}})}
+function renderRes(){
+  const rs=rowsRes(),d=rs.filter(x=>x.st==='done'),avg=d.length?d.reduce((a,x)=>a+x.sc,0)/d.length:0;
+  $('rt').textContent='Ведомость · '+S.group;
+  $('rsum').innerHTML=[['Сдали',d.length+' / '+rs.length],['Средний балл',d.length?fmt(avg.toFixed(2)):'—'],['Идёт',rs.filter(x=>x.st==='prog').length],['Неявка',rs.filter(x=>x.st==='abs').length]].map(([a,b])=>`<div><span class="mut sm">${a}</span><b>${b}</b></div>`).join('');
+  $('rtab').innerHTML='<thead><tr><th class="r">№</th><th>ФИО</th><th>Задачи</th><th>Комментарий</th><th class="r">Итог</th></tr></thead><tbody>'+rs.map(x=>`<tr><td class="r">${x.i+1}</td><td>${esc(x.n)}</td><td>${x.r&&x.r.tasks?x.r.tasks.map(t=>`<span class="tk">${esc(t.id)}: <b>${t.s==null?'?':fmt(t.s)}</b></span>`).join(' · '):x.st==='abs'?'<span class="st-abs">неявка</span>':'<span class="mut">—</span>'}</td><td class="sm">${esc(x.r&&x.r.note||'')}</td><td class="r"><b class="st-${x.st}">${x.sc==null?'':fmt(x.sc)}</b></td></tr>`).join('')+'</tbody>';
+}
+function tsv(){return ['№\tФИО\tЗадачи\tИтог\tКомментарий'].concat(rowsRes().map(x=>[x.i+1,x.n,x.r&&x.r.tasks?x.r.tasks.map(t=>t.id+'='+(t.s==null?'?':fmt(t.s))).join('; '):x.st==='abs'?'неявка':'',x.sc==null?'':fmt(x.sc),(x.r&&x.r.note||'').replace(/\s+/g,' ')].join('\t'))).join('\n')}
+async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){toast('Буфер обмена недоступен в этом окне')}}
+$('cpcol').addEventListener('click',()=>copy(rowsRes().map(x=>x.sc==null?'':fmt(x.sc)).join('\n'),'Баллы скопированы'));
+$('cptsv').addEventListener('click',()=>copy(tsv(),'Таблица скопирована'));
+$('dlcsv').addEventListener('click',async()=>{const csv='﻿'+tsv().split('\n').map(l=>l.split('\t').map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\r\n');try{await dl.save({filename:'Защита3 '+S.group+'.csv',data:csv})}catch(e){toast('Скачивание отменено')}});
+
+window.addEventListener('hashchange',route);
+route();
+if(window.claude&&claude.use){
+  claude.use('artifact').then(a=>{art=a}).catch(()=>{});
+  claude.use('downloads').then(d=>{dl=d;$('dlcsv').hidden=!d}).catch(()=>{});
+}
+}
+</script>
+</body>
+</html>
